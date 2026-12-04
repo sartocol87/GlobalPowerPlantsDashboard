@@ -1,0 +1,763 @@
+Prompt
+
+Necesito desarrollar un dashboard interactivo en Python utilizando Streamlit, basado en mi análisis exploratorio del Global Power Plant Database.
+Las tres variables principales serán:
+•	primary_fuel: variable categórica que identifica la fuente principal de energía.
+•	capacity_mw: variable numérica que representa la capacidad instalada de cada central eléctrica.
+•	estimated_generation_gwh: variable numérica que representa la generación eléctrica estimada.
+El dashboard debe cumplir los siguientes requisitos:
+1.	Incluir un título descriptivo del análisis y del dataset.
+2.	Incorporar una barra lateral con un st.selectbox para filtrar por primary_fuel y un st.slider para seleccionar el rango de capacity_mw.
+3.	Crear una sección de exploración de datos con st.dataframe y métricas dinámicas mediante st.metric, incluyendo cantidad de registros, media y desviación estándar de la capacidad instalada.
+4.	Presentar una sección de visualizaciones con al menos tres gráficos que se actualicen según los filtros: distribución de la capacidad instalada, capacidad por fuente energética y relación entre capacidad instalada y generación eléctrica estimada.
+5.	Incorporar una sección de validación estadística que explique en lenguaje sencillo los resultados de una prueba t de Welch para comparar la capacidad instalada de centrales de carbón y gas. Si no dispones de los resultados reales, deja indicado dónde incorporarlos y no inventes cifras.
+6.	Agregar una sección de hallazgos con una narrativa de mínimo 150 palabras que responda, en este orden: ¿qué analicé?, ¿qué encontré?, ¿qué significa? y ¿qué se recomendaría?
+7.	Utilizar un lenguaje comprensible para directivos y profesionales sin formación especializada en estadística.
+8.	Organizar el código en un archivo app.py, con comentarios claros y una estructura que facilite su ejecución y posterior publicación en Streamlit Community Cloud.
+No inventes resultados estadísticos ni afirmes relaciones causales únicamente a partir de correlaciones. Si faltan datos concretos de mi EDA, indícalo expresamente.
+Genera el código completo de la propuesta y explica brevemente cómo ejecutarlo.
+
+
+
+Respuesta
+
+A continuación te propongo un dashboard interactivo en Python + Streamlit para el análisis exploratorio del Global Power Plant Database. La propuesta está diseñada para que puedas utilizarla directamente como base de tu proyecto, incorporar los resultados reales de tu EDA y posteriormente publicarla en Streamlit Community Cloud.
+
+El código contempla los tres indicadores principales (`primary_fuel`, `capacity_mw` y `estimated_generation_gwh`), filtros dinámicos, métricas descriptivas, visualizaciones, validación estadística mediante la prueba t de Welch y una sección de hallazgos ejecutivos.
+
+# 1. Estructura del proyecto
+
+Organiza los archivos de la siguiente manera:
+
+text
+
+```text
+global-power-dashboard/
+│
+├── app.py
+├── global_power_plant_database.csv
+├── requirements.txt
+└── README.md
+```
+
+- `app.py`: código principal del dashboard.
+- `global_power_plant_database.csv`: dataset que contiene los datos de las centrales eléctricas.
+- `requirements.txt`: librerías necesarias para ejecutar el proyecto.
+- `README.md`: documentación del proyecto (opcional).
+
+# 2. Código completo de app.py
+
+El siguiente código está preparado para trabajar con el CSV original, realizar limpieza básica de datos y actualizar las visualizaciones cuando el usuario modifica los filtros.
+
+python
+
+```python
+
+# ============================================================
+# DASHBOARD INTERACTIVO
+# Global Power Plant Database
+# Herramienta: Streamlit
+# ============================================================
+
+# 1. IMPORTACIÓN DE LIBRERÍAS
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.express as px
+from scipy import stats
+
+# ============================================================
+# 2. CONFIGURACIÓN GENERAL
+# ============================================================
+
+st.set_page_config(
+    page_title="Global Power Plant Dashboard",
+    page_icon="⚡",
+    layout="wide"
+)
+
+# ============================================================
+# 3. CARGA Y PREPARACIÓN DE DATOS
+# ============================================================
+
+@st.cache_data
+def cargar_datos():
+
+    # Leer el archivo CSV
+    df = pd.read_csv("global_power_plant_database.csv")
+
+    # Verificar que existan las columnas necesarias
+    columnas_requeridas = [
+        "primary_fuel",
+        "capacity_mw",
+        "estimated_generation_gwh"
+    ]
+
+    faltantes = [
+        col for col in columnas_requeridas
+        if col not in df.columns
+    ]
+
+    if faltantes:
+        raise ValueError(
+            f"Faltan columnas obligatorias: {faltantes}"
+        )
+
+    # Convertir variables numéricas
+    df["capacity_mw"] = pd.to_numeric(
+        df["capacity_mw"], errors="coerce"
+    )
+
+    df["estimated_generation_gwh"] = pd.to_numeric(
+        df["estimated_generation_gwh"], errors="coerce"
+    )
+
+    # Normalizar variable categórica
+    df["primary_fuel"] = (
+        df["primary_fuel"]
+        .fillna("No especificado")
+        .astype(str)
+        .str.strip()
+    )
+
+    return df
+
+
+try:
+    df = cargar_datos()
+
+except FileNotFoundError:
+    st.error(
+        "No se encontró el archivo "
+        "global_power_plant_database.csv. "
+        "Verifica que esté en la misma carpeta que app.py."
+    )
+    st.stop()
+
+except Exception as e:
+    st.error(f"Error al cargar los datos: {e}")
+    st.stop()
+
+
+# ============================================================
+# 4. TÍTULO Y DESCRIPCIÓN DEL DASHBOARD
+# ============================================================
+
+st.title(
+    "⚡ Análisis de la capacidad instalada y generación "
+    "eléctrica mundial"
+)
+
+st.subheader("Global Power Plant Database")
+
+st.markdown("""
+Este dashboard permite explorar las características de las
+centrales eléctricas a nivel mundial, considerando su fuente
+principal de energía, capacidad instalada y generación eléctrica
+estimada.
+
+El objetivo es identificar patrones, diferencias entre fuentes
+energéticas y posibles relaciones entre la capacidad instalada
+y la generación eléctrica.
+""")
+
+st.divider()
+
+
+# ============================================================
+# 5. BARRA LATERAL: FILTROS INTERACTIVOS
+# ============================================================
+
+st.sidebar.header("Filtros de exploración")
+
+# Filtro por fuente energética
+combustibles = sorted(
+    df["primary_fuel"].dropna().unique().tolist()
+)
+
+combustibles.insert(0, "Todas")
+
+combustible_seleccionado = st.sidebar.selectbox(
+    "Seleccionar fuente energética",
+    combustibles
+)
+
+# Rango de capacidad instalada
+capacidad_min = float(
+    df["capacity_mw"].min()
+) if df["capacity_mw"].notna().any() else 0.0
+
+capacidad_max = float(
+    df["capacity_mw"].max()
+) if df["capacity_mw"].notna().any() else 0.0
+
+if capacidad_min == capacidad_max:
+    rango_capacidad = (capacidad_min, capacidad_max)
+else:
+    rango_capacidad = st.sidebar.slider(
+        "Rango de capacidad instalada (MW)",
+        min_value=capacidad_min,
+        max_value=capacidad_max,
+        value=(capacidad_min, capacidad_max)
+    )
+
+# ============================================================
+# 6. APLICACIÓN DE FILTROS
+# ============================================================
+
+df_filtrado = df.copy()
+
+if combustible_seleccionado != "Todas":
+    df_filtrado = df_filtrado[
+        df_filtrado["primary_fuel"]
+        == combustible_seleccionado
+    ]
+
+df_filtrado = df_filtrado[
+    df_filtrado["capacity_mw"].between(
+        rango_capacidad[0],
+        rango_capacidad[1]
+    )
+]
+
+st.subheader("Datos filtrados")
+
+st.caption(
+    f"Registros encontrados: {len(df_filtrado):,}"
+)
+
+# ============================================================
+# 7. EXPLORACIÓN DE DATOS Y MÉTRICAS
+# ============================================================
+
+st.header("1. Exploración de datos")
+
+col1, col2, col3 = st.columns(3)
+
+cantidad_registros = len(df_filtrado)
+
+media_capacidad = df_filtrado[
+    "capacity_mw"
+].mean()
+
+desviacion_capacidad = df_filtrado[
+    "capacity_mw"
+].std()
+
+with col1:
+    st.metric(
+        "Cantidad de centrales",
+        f"{cantidad_registros:,}"
+    )
+
+with col2:
+    st.metric(
+        "Capacidad media",
+        f"{media_capacidad:,.2f} MW"
+        if pd.notna(media_capacidad)
+        else "Sin datos"
+    )
+
+with col3:
+    st.metric(
+        "Desviación estándar",
+        f"{desviacion_capacidad:,.2f} MW"
+        if pd.notna(desviacion_capacidad)
+        else "Sin datos"
+    )
+
+st.markdown("""
+La capacidad media representa el tamaño promedio de las
+centrales eléctricas en términos de potencia instalada.
+
+La desviación estándar permite observar cuánto varían
+las capacidades de las centrales respecto a ese promedio.
+""")
+
+# Visualización de registros
+st.dataframe(
+    df_filtrado[
+        [
+            "primary_fuel",
+            "capacity_mw",
+            "estimated_generation_gwh"
+        ]
+    ],
+    use_container_width=True,
+    hide_index=True
+)
+
+
+# ============================================================
+# 8. VISUALIZACIONES
+# ============================================================
+
+st.header("2. Visualización de resultados")
+
+# ------------------------------------------------------------
+# GRÁFICO 1: DISTRIBUCIÓN DE LA CAPACIDAD INSTALADA
+# ------------------------------------------------------------
+
+st.subheader("8.1 Distribución de la capacidad instalada")
+
+datos_capacidad = df_filtrado.dropna(
+    subset=["capacity_mw"]
+)
+
+if not datos_capacidad.empty:
+
+    fig1 = px.histogram(
+        datos_capacidad,
+        x="capacity_mw",
+        nbins=30,
+        title="Distribución de capacidad instalada",
+        labels={
+            "capacity_mw": "Capacidad instalada (MW)",
+            "count": "Cantidad de centrales"
+        },
+        color_discrete_sequence=["#2878B5"]
+    )
+
+    fig1.update_layout(
+        template="plotly_white",
+        xaxis_title="Capacidad instalada (MW)",
+        yaxis_title="Cantidad de centrales"
+    )
+
+    st.plotly_chart(
+        fig1,
+        use_container_width=True
+    )
+
+else:
+    st.warning("No existen datos de capacidad para graficar.")
+
+
+# ------------------------------------------------------------
+# GRÁFICO 2: CAPACIDAD POR FUENTE ENERGÉTICA
+# ------------------------------------------------------------
+
+st.subheader("8.2 Capacidad instalada por fuente energética")
+
+if not datos_capacidad.empty:
+
+    capacidad_fuel = (
+        datos_capacidad
+        .groupby("primary_fuel", as_index=False)
+        ["capacity_mw"]
+        .mean()
+        .sort_values(
+            "capacity_mw",
+            ascending=False
+        )
+    )
+
+    fig2 = px.bar(
+        capacidad_fuel,
+        x="primary_fuel",
+        y="capacity_mw",
+        title="Capacidad media por fuente energética",
+        labels={
+            "primary_fuel": "Fuente energética",
+            "capacity_mw": "Capacidad media (MW)"
+        },
+        color="capacity_mw",
+        color_continuous_scale="Blues"
+    )
+
+    fig2.update_layout(
+        template="plotly_white",
+        xaxis_title="Fuente energética",
+        yaxis_title="Capacidad media (MW)"
+    )
+
+    st.plotly_chart(
+        fig2,
+        use_container_width=True
+    )
+
+else:
+    st.warning("No hay datos suficientes para generar el gráfico.")
+
+
+# ------------------------------------------------------------
+# GRÁFICO 3: CAPACIDAD VS GENERACIÓN ESTIMADA
+# ------------------------------------------------------------
+
+st.subheader(
+    "8.3 Relación entre capacidad instalada "
+    "y generación eléctrica estimada"
+)
+
+datos_relacion = df_filtrado.dropna(
+    subset=[
+        "capacity_mw",
+        "estimated_generation_gwh"
+    ]
+)
+
+if not datos_relacion.empty:
+
+    fig3 = px.scatter(
+        datos_relacion,
+        x="capacity_mw",
+        y="estimated_generation_gwh",
+        color="primary_fuel",
+        hover_data=["primary_fuel"],
+        title="Capacidad instalada vs generación estimada",
+        labels={
+            "capacity_mw": "Capacidad instalada (MW)",
+            "estimated_generation_gwh":
+                "Generación estimada (GWh)",
+            "primary_fuel": "Fuente energética"
+        },
+        opacity=0.65
+    )
+
+    fig3.update_layout(
+        template="plotly_white"
+    )
+
+    st.plotly_chart(
+        fig3,
+        use_container_width=True
+    )
+
+    # Correlación descriptiva, no causal
+    if len(datos_relacion) >= 2:
+        correlacion = datos_relacion[
+            [
+                "capacity_mw",
+                "estimated_generation_gwh"
+            ]
+        ].corr().iloc[0, 1]
+
+        st.info(
+            f"Correlación de Pearson: {correlacion:.3f}. "
+            "Este indicador describe la asociación lineal "
+            "entre las variables, pero no demuestra causalidad."
+        )
+
+else:
+    st.warning(
+        "No existen registros completos suficientes "
+        "para representar esta relación."
+    )
+
+
+# ============================================================
+# 9. VALIDACIÓN ESTADÍSTICA: PRUEBA T DE WELCH
+# ============================================================
+
+st.header("3. Validación estadística")
+
+st.subheader(
+    "Comparación de capacidad instalada: carbón vs. gas"
+)
+
+st.markdown("""
+La prueba t de Welch permite evaluar si existe una diferencia
+estadísticamente significativa entre las capacidades medias
+de las centrales eléctricas que utilizan carbón y gas.
+
+Se utiliza esta prueba porque no exige asumir que ambos grupos
+tienen la misma variabilidad ni el mismo tamaño de muestra.
+""")
+
+# Crear grupos con los datos originales, sin filtros de
+# fuente energética, para comparar carbón y gas.
+datos_welch = df[
+    df["primary_fuel"].str.lower().isin(
+        ["coal", "gas"]
+    )
+].copy()
+
+grupo_carbon = datos_welch.loc[
+    datos_welch["primary_fuel"].str.lower() == "coal",
+    "capacity_mw"
+].dropna()
+
+grupo_gas = datos_welch.loc[
+    datos_welch["primary_fuel"].str.lower() == "gas",
+    "capacity_mw"
+].dropna()
+
+if len(grupo_carbon) >= 2 and len(grupo_gas) >= 2:
+
+    resultado = stats.ttest_ind(
+        grupo_carbon,
+        grupo_gas,
+        equal_var=False,
+        nan_policy="omit"
+    )
+
+    media_carbon = grupo_carbon.mean()
+    media_gas = grupo_gas.mean()
+
+    st.markdown("**Resultados de la comparación**")
+
+    c1, c2 = st.columns(2)
+
+    with c1:
+        st.metric(
+            "Capacidad media - Carbón",
+            f"{media_carbon:,.2f} MW"
+        )
+
+    with c2:
+        st.metric(
+            "Capacidad media - Gas",
+            f"{media_gas:,.2f} MW"
+        )
+
+    st.write(
+        f"Estadístico t: {resultado.statistic:.4f}"
+    )
+
+    st.write(
+        f"Valor p: {resultado.pvalue:.6f}"
+    )
+
+    alpha = 0.05
+
+    if resultado.pvalue < alpha:
+
+        st.success(
+            "Existe evidencia estadística de una diferencia "
+            "entre las capacidades medias de las centrales "
+            "de carbón y gas (p < 0.05)."
+        )
+
+    else:
+
+        st.info(
+            "No se encontró evidencia estadística suficiente "
+            "para afirmar que las capacidades medias de ambos "
+            "grupos sean diferentes (p >= 0.05)."
+        )
+
+    st.caption(
+        "La prueba compara medias. No demuestra que el tipo "
+        "de combustible sea la causa de las diferencias."
+    )
+
+else:
+
+    st.warning("""
+    No hay suficientes observaciones válidas para realizar
+    la prueba t de Welch.
+
+    Se requieren al menos dos registros con capacidad válida
+    para cada grupo: carbón y gas.
+    """)
+
+
+# ============================================================
+# 10. HALLAZGOS Y CONCLUSIONES EJECUTIVAS
+# ============================================================
+
+st.header("4. Hallazgos y conclusiones")
+
+st.markdown("""
+### ¿Qué analicé?
+
+Se realizó un análisis exploratorio del Global Power Plant
+Database, una base de datos que contiene información sobre
+centrales eléctricas de diferentes países y fuentes de energía.
+El análisis se concentró en tres variables: la fuente principal
+de energía (primary_fuel), la capacidad instalada (capacity_mw)
+y la generación eléctrica estimada (estimated_generation_gwh).
+El propósito fue comprender cómo se distribuye la capacidad
+de generación entre las diferentes tecnologías y explorar
+la relación entre la potencia instalada y la producción
+eléctrica estimada.
+
+### ¿Qué encontré?
+
+El dashboard permite identificar la distribución de las
+capacidades de las centrales, comparar sus capacidades medias
+según la fuente energética y visualizar la asociación entre
+capacidad instalada y generación estimada. También permite
+contrastar estadísticamente las capacidades medias de las
+centrales de carbón y gas mediante una prueba t de Welch.
+Los resultados numéricos concretos deben interpretarse a
+partir de los datos cargados y de los indicadores que se
+actualizan en pantalla. Por tanto, no se presupone que una
+tecnología tenga mayor capacidad o generación que otra sin
+comprobarlo previamente.
+
+### ¿Qué significa?
+
+Los resultados permiten conocer mejor la composición de la
+infraestructura eléctrica y las diferencias de escala entre
+las centrales. Una mayor capacidad instalada representa una
+mayor potencia potencial, pero no necesariamente una mayor
+generación efectiva. Esta última también depende de factores
+como la disponibilidad de la planta, el combustible, las
+condiciones operativas y el periodo de funcionamiento.
+Asimismo, una correlación entre capacidad y generación no
+implica por sí misma una relación de causa y efecto.
+
+### ¿Qué se recomendaría?
+
+Se recomienda utilizar estos resultados como punto de partida
+para la planificación energética y la evaluación comparativa
+de las diferentes fuentes de generación. Es conveniente
+profundizar en el análisis incorporando variables como país,
+año de puesta en operación, tecnología y factor de capacidad.
+También sería útil contrastar la generación estimada con
+registros reales de producción eléctrica, cuando estén
+disponibles. Finalmente, los responsables de la toma de
+decisiones deberían considerar tanto la capacidad instalada
+como el desempeño operativo de las centrales antes de
+establecer prioridades de inversión o formular políticas
+de diversificación energética.
+""")
+
+st.divider()
+
+
+# ============================================================
+# 11. INFORMACIÓN FINAL Y FUENTE
+# ============================================================
+
+st.caption(
+    "Fuente: Global Power Plant Database. "
+    "Análisis exploratorio desarrollado con Python, "
+    "Pandas, Plotly, SciPy y Streamlit."
+)
+
+st.caption(
+    "Nota: Los resultados dependen de los registros "
+    "disponibles y de la calidad de los datos originales."
+)
+```
+
+# 3. Archivo requirements.txt
+
+Para que Streamlit pueda instalar automáticamente las dependencias, crea un archivo llamado `requirements.txt` con el siguiente contenido:
+
+text
+
+```text
+
+streamlit>=1.40.0
+pandas>=2.0.0
+numpy>=1.24.0
+plotly>=5.18.0
+scipy>=1.11.0
+```
+
+# 4. ¿Cómo ejecutar el dashboard?
+
+Paso 1. Instalar Python
+
+Se recomienda utilizar Python 3.10 o superior.
+
+Paso 2. Abrir una terminal en la carpeta del proyecto.
+
+Paso 3. Crear un entorno virtual (recomendado).
+
+bash
+
+```bash
+python -m venv venv
+```
+
+Activarlo:
+
+Windows:
+
+bash
+
+```bash
+venv\Scripts\activate
+```
+
+Linux o macOS:
+
+bash
+
+```bash
+source venv/bin/activate
+```
+
+Paso 4. Instalar las dependencias.
+
+bash
+
+```bash
+pip install -r requirements.txt
+```
+
+Paso 5. Ejecutar Streamlit.
+
+bash
+
+```bash
+streamlit run app.py
+```
+
+Se abrirá automáticamente el navegador con una dirección similar a:
+
+text
+
+```text
+http://localhost:8501
+```
+
+Create Dashboard Faster using Streamlit
+
+Building a KPI dashboard in Streamlit using Python | by Cameron Jones | Medium
+
+📊 Build Your Own Interactive Data Analysis Tool with Streamlit | by Engin Deniz TANGUT | Medium
+
+# 5. Publicación en Streamlit Community Cloud
+
+Para publicar tu dashboard y compartirlo mediante un enlace público:
+
+1. Crea un repositorio en GitHub.
+2. Sube `app.py`, `requirements.txt` y el archivo CSV.
+3. Ingresa a [Streamlit Community Cloud](<https://share.streamlit.io/?utm_source=chatgpt.com>).
+4. Conecta tu cuenta de GitHub.
+5. Selecciona el repositorio y la rama correspondiente.
+6. Indica `app.py` como archivo principal.
+7. Haz clic en Deploy.
+
+Una vez desplegada la aplicación, tendrás una URL para compartir tu dashboard.
+
+# 6. Consideraciones importantes para mejorar tu proyecto
+
+Antes de presentar los resultados como conclusiones definitivas, recomiendo considerar estos aspectos:
+
+| Elemento | Consideración |
+| --- | --- |
+| Datos faltantes | Verificar cuántos valores nulos existen en cada variable. |
+| Valores extremos | Revisar centrales con capacidades excepcionalmente altas. |
+| Capacidad instalada | Considerar que su distribución puede estar sesgada. |
+| Generación estimada | No confundir generación estimada con generación real. |
+| Prueba de Welch | Reportar estadístico t, valor p, tamaño de muestra e idealmente intervalo de confianza. |
+| Correlación | Interpretar la asociación sin atribuir causalidad. |
+
+Dos mejoras estadísticas especialmente importantes:
+
+- La prueba de Welch está planteada sobre los datos originales, sin aplicar los filtros de la barra lateral. Esto permite mantener una comparación general entre carbón y gas, independientemente de la selección del usuario.
+- El gráfico de capacidad por fuente energética utiliza la media. Conviene complementarlo posteriormente con la mediana, porque unas pocas centrales de gran tamaño pueden elevar considerablemente el promedio.
+
+## 7. Resultado esperado
+
+Con esta propuesta tendrás un dashboard que integra cuatro dimensiones:
+
+Exploración de datos
+
+Consulta de registros, cantidad de centrales, capacidad media y desviación estándar.Visualización interactiva
+
+Distribuciones, comparaciones por combustible y relación entre capacidad y generación.Validación estadística
+
+Comparación de carbón y gas mediante la prueba t de Welch.Interpretación ejecutiva
+
+Hallazgos, significado de los resultados y recomendaciones para la toma de decisiones.
+
+Mi recomendación final: antes de entregar el proyecto, sería conveniente incorporar los resultados reales de tu análisis exploratorio (medias, medianas, desviaciones estándar, correlaciones, valores p y principales hallazgos). La narrativa incluida es una base metodológica y no pretende presentar resultados que todavía no han sido comprobados.
+
+Si compartes tu CSV o los resultados de tu EDA, puedo adaptar el código para que el dashboard incluya tus cifras reales y presente conclusiones específicas del análisis.

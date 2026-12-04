@@ -1,0 +1,1 @@
+df = pd.read_csv("data/global_power_plant_database.csv")

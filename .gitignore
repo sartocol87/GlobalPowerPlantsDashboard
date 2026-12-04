@@ -1,0 +1,20 @@
+
+# Entorno virtual de Python
+.venv/
+venv/
+
+# Caché y archivos temporales de Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Configuración local de Streamlit
+.streamlit/secrets.toml
+
+# Variables de entorno y credenciales
+.env
+.env.*
+
+# Archivos temporales de Jupyter
+.ipynb_checkpoints/
+

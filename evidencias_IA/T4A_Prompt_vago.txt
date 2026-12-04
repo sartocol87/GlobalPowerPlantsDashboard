@@ -1,0 +1,513 @@
+Prompt
+
+Hazme un dashboard en Streamlit de mi EDA del Global Power Plant Database.
+
+Respuesta
+
+¡Claro! Te propongo crear un dashboard interactivo en Streamlit para el análisis exploratorio de datos (EDA) del Global Power Plant Database, con una apariencia profesional, filtros dinámicos y visualizaciones que permitan explorar la generación eléctrica mundial.
+La idea es convertir tu EDA en una aplicación que puedas presentar como proyecto de análisis de datos.
+⚡ Dashboard: Global Power Plant Database
+ 
+fanruan.ru
+StreamlitEDA interactivoPython + Plotly
+1. ¿Qué tendrá el dashboard?
+Lo organizaría en cinco secciones:
+Sección	Contenido
+Overview	KPIs, capacidad instalada y estadísticas generales
+Geographical Analysis	Mapa mundial de plantas eléctricas
+Fuel Analysis	Distribución por tipo de combustible
+Capacity Analysis	Capacidad instalada por país y combustible
+Data Exploration	Tablas, filtros, estadísticas y correlaciones
+Indicadores principales
+•	Número total de plantas eléctricas.
+•	Capacidad instalada total (MW).
+•	Número de países analizados.
+•	Combustible predominante.
+•	Capacidad promedio por planta.
+2. Código completo de Streamlit
+Crea un archivo llamado app.py.
+python
+
+import streamlit as st
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+
+# ==========================================
+# CONFIGURACIÓN
+# ==========================================
+
+st.set_page_config(
+    page_title="Global Power Plant Dashboard",
+    page_icon="⚡",
+    layout="wide"
+)
+
+st.markdown("""
+<style>
+    .main {
+        background-color: #0e1117;
+    }
+    [data-testid="stMetric"] {
+        background-color: #1c2333;
+        padding: 18px;
+        border-radius: 12px;
+        border: 1px solid #303849;
+    }
+    h1, h2, h3 {
+        color: #f0f2f6;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# ==========================================
+# CARGA DE DATOS
+# ==========================================
+
+st.sidebar.title("⚡ Power Plant Explorer")
+
+uploaded_file = st.sidebar.file_uploader(
+    "Carga el Global Power Plant Database",
+    type=["csv"]
+)
+
+if uploaded_file is not None:
+    df = pd.read_csv(uploaded_file)
+else:
+    st.info("Carga el archivo CSV del Global Power Plant Database para comenzar.")
+    st.stop()
+
+# Normalización
+df.columns = df.columns.str.lower().str.strip()
+
+# Conversión de variables numéricas
+numeric_cols = [
+    "capacity_mw",
+    "latitude",
+    "longitude",
+    "commissioning_year",
+    "generation_gwh_2013",
+    "generation_gwh_2014",
+    "generation_gwh_2015",
+    "generation_gwh_2016",
+    "generation_gwh_2017"
+]
+
+for col in numeric_cols:
+    if col in df.columns:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+
+# ==========================================
+# FILTROS
+# ==========================================
+
+st.sidebar.header("Filtros")
+
+if "country_long" in df.columns:
+    countries = sorted(df["country_long"].dropna().unique())
+    selected_countries = st.sidebar.multiselect(
+        "País",
+        countries,
+        default=countries
+    )
+    df = df[df["country_long"].isin(selected_countries)]
+
+if "primary_fuel" in df.columns:
+    fuels = sorted(df["primary_fuel"].dropna().unique())
+    selected_fuels = st.sidebar.multiselect(
+        "Tipo de combustible",
+        fuels,
+        default=fuels
+    )
+    df = df[df["primary_fuel"].isin(selected_fuels)]
+
+if "capacity_mw" in df.columns:
+    min_capacity = float(df["capacity_mw"].min())
+    max_capacity = float(df["capacity_mw"].max())
+
+    capacity_range = st.sidebar.slider(
+        "Capacidad instalada (MW)",
+        min_value=min_capacity,
+        max_value=max_capacity,
+        value=(min_capacity, max_capacity)
+    )
+
+    df = df[
+        df["capacity_mw"].between(
+            capacity_range[0],
+            capacity_range[1]
+        )
+    ]
+
+# ==========================================
+# ENCABEZADO
+# ==========================================
+
+st.title("⚡ Global Power Plant Database")
+st.markdown(
+    "### Exploratory Data Analysis | Global Energy Infrastructure"
+)
+
+st.caption(
+    "Dashboard interactivo para analizar la infraestructura "
+    "eléctrica mundial."
+)
+
+st.divider()
+
+# ==========================================
+# KPIs
+# ==========================================
+
+total_plants = len(df)
+
+total_capacity = (
+    df["capacity_mw"].sum()
+    if "capacity_mw" in df.columns else 0
+)
+
+total_countries = (
+    df["country_long"].nunique()
+    if "country_long" in df.columns else 0
+)
+
+avg_capacity = (
+    df["capacity_mw"].mean()
+    if "capacity_mw" in df.columns else 0
+)
+
+fuel_dominant = (
+    df["primary_fuel"].mode().iloc[0]
+    if "primary_fuel" in df.columns
+    and not df["primary_fuel"].mode().empty
+    else "N/A"
+)
+
+c1, c2, c3, c4, c5 = st.columns(5)
+
+c1.metric("Total de plantas", f"{total_plants:,}")
+c2.metric("Capacidad total", f"{total_capacity:,.0f} MW")
+c3.metric("Países", f"{total_countries:,}")
+c4.metric("Capacidad promedio", f"{avg_capacity:,.2f} MW")
+c5.metric("Combustible dominante", fuel_dominant)
+
+st.divider()
+
+# ==========================================
+# PESTAÑAS
+# ==========================================
+
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    "📊 Overview",
+    "🌍 Geografía",
+    "🔥 Combustibles",
+    "⚙️ Capacidad",
+    "🔎 Exploración"
+])
+
+# ==========================================
+# TAB 1: OVERVIEW
+# ==========================================
+
+with tab1:
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        st.subheader("Distribución de plantas por combustible")
+
+        if "primary_fuel" in df.columns:
+            fuel_counts = (
+                df["primary_fuel"]
+                .value_counts()
+                .reset_index()
+            )
+            fuel_counts.columns = ["Combustible", "Cantidad"]
+
+            fig = px.pie(
+                fuel_counts,
+                names="Combustible",
+                values="Cantidad",
+                hole=0.45,
+                template="plotly_dark"
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+    with col2:
+        st.subheader("Capacidad instalada por combustible")
+
+        if {"primary_fuel", "capacity_mw"}.issubset(df.columns):
+            capacity_fuel = (
+                df.groupby("primary_fuel")["capacity_mw"]
+                .sum()
+                .reset_index()
+                .sort_values("capacity_mw", ascending=False)
+            )
+
+            fig = px.bar(
+                capacity_fuel,
+                x="primary_fuel",
+                y="capacity_mw",
+                color="primary_fuel",
+                template="plotly_dark",
+                labels={
+                    "primary_fuel": "Combustible",
+                    "capacity_mw": "Capacidad (MW)"
+                }
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader("Top 10 países por capacidad instalada")
+
+    if {"country_long", "capacity_mw"}.issubset(df.columns):
+        top_countries = (
+            df.groupby("country_long")["capacity_mw"]
+            .sum()
+            .nlargest(10)
+            .reset_index()
+        )
+
+        fig = px.bar(
+            top_countries,
+            x="capacity_mw",
+            y="country_long",
+            orientation="h",
+            color="capacity_mw",
+            template="plotly_dark",
+            labels={
+                "capacity_mw": "Capacidad (MW)",
+                "country_long": "País"
+            }
+        )
+        fig.update_layout(yaxis={"categoryorder": "total ascending"})
+        st.plotly_chart(fig, use_container_width=True)
+
+# ==========================================
+# TAB 2: GEOGRAFÍA
+# ==========================================
+
+with tab2:
+
+    st.subheader("Distribución geográfica de plantas eléctricas")
+
+    geo_cols = {"latitude", "longitude", "capacity_mw"}
+
+    if geo_cols.issubset(df.columns):
+
+        geo_df = df.dropna(
+            subset=["latitude", "longitude"]
+        )
+
+        fig = px.scatter_mapbox(
+            geo_df,
+            lat="latitude",
+            lon="longitude",
+            color="primary_fuel" if "primary_fuel" in df.columns else None,
+            size="capacity_mw",
+            hover_name="name" if "name" in df.columns else None,
+            hover_data=["capacity_mw"],
+            zoom=1,
+            height=600,
+            mapbox_style="carto-darkmatter",
+            template="plotly_dark"
+        )
+
+        st.plotly_chart(fig, use_container_width=True)
+
+    if "country_long" in df.columns:
+        st.subheader("Número de plantas por país")
+
+        country_counts = (
+            df["country_long"]
+            .value_counts()
+            .head(15)
+            .reset_index()
+        )
+        country_counts.columns = ["País", "Plantas"]
+
+        fig = px.bar(
+            country_counts,
+            x="Plantas",
+            y="País",
+            orientation="h",
+            template="plotly_dark"
+        )
+        fig.update_layout(yaxis={"categoryorder": "total ascending"})
+        st.plotly_chart(fig, use_container_width=True)
+
+# ==========================================
+# TAB 3: COMBUSTIBLES
+# ==========================================
+
+with tab3:
+
+    st.subheader("Análisis de fuentes de energía")
+
+    if "primary_fuel" in df.columns:
+
+        fuel_counts = df["primary_fuel"].value_counts()
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.markdown("**Cantidad de plantas por combustible**")
+            fig = px.bar(
+                x=fuel_counts.index,
+                y=fuel_counts.values,
+                template="plotly_dark",
+                labels={
+                    "x": "Combustible",
+                    "y": "Número de plantas"
+                }
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+        with col2:
+            if "capacity_mw" in df.columns:
+                st.markdown("**Capacidad instalada por combustible**")
+
+                fig = px.box(
+                    df,
+                    x="primary_fuel",
+                    y="capacity_mw",
+                    color="primary_fuel",
+                    template="plotly_dark"
+                )
+                st.plotly_chart(fig, use_container_width=True)
+
+# ==========================================
+# TAB 4: CAPACIDAD
+# ==========================================
+
+with tab4:
+
+    st.subheader("Análisis de capacidad instalada")
+
+    if "capacity_mw" in df.columns:
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+            st.markdown("**Distribución de capacidad (MW)**")
+
+            fig = px.histogram(
+                df,
+                x="capacity_mw",
+                nbins=50,
+                template="plotly_dark"
+            )
+            st.plotly_chart(fig, use_container_width=True)
+
+        with col2:
+            st.markdown("**Capacidad por año de inauguración**")
+
+            if "commissioning_year" in df.columns:
+                yearly = (
+                    df.dropna(subset=["commissioning_year"])
+                    .groupby("commissioning_year")["capacity_mw"]
+                    .sum()
+                    .reset_index()
+                )
+
+                fig = px.line(
+                    yearly,
+                    x="commissioning_year",
+                    y="capacity_mw",
+                    markers=True,
+                    template="plotly_dark",
+                    labels={
+                        "commissioning_year": "Año",
+                        "capacity_mw": "Capacidad (MW)"
+                    }
+                )
+                st.plotly_chart(fig, use_container_width=True)
+
+# ==========================================
+# TAB 5: EXPLORACIÓN
+# ==========================================
+
+with tab5:
+
+    st.subheader("Exploración del dataset")
+
+    st.write("Dimensiones:", df.shape)
+
+    st.markdown("**Vista previa**")
+    st.dataframe(df.head(100), use_container_width=True)
+
+    st.markdown("**Estadísticas descriptivas**")
+    st.dataframe(
+        df.describe(include="all").T,
+        use_container_width=True
+    )
+
+    st.markdown("**Valores faltantes**")
+
+    missing = (
+        df.isnull().sum()
+        .reset_index()
+    )
+    missing.columns = ["Variable", "Valores faltantes"]
+    missing["Porcentaje"] = (
+        missing["Valores faltantes"] / len(df) * 100
+        if len(df) > 0 else 0
+    )
+
+    st.dataframe(missing, use_container_width=True)
+
+    st.markdown("**Matriz de correlación**")
+
+    numeric_df = df.select_dtypes(include="number")
+
+    if numeric_df.shape[1] > 1:
+        corr = numeric_df.corr()
+
+        fig = px.imshow(
+            corr,
+            text_auto=".2f",
+            color_continuous_scale="RdBu_r",
+            zmin=-1,
+            zmax=1,
+            template="plotly_dark"
+        )
+
+        st.plotly_chart(fig, use_container_width=True)
+
+    csv = df.to_csv(index=False).encode("utf-8")
+
+    st.download_button(
+        "📥 Descargar datos filtrados",
+        data=csv,
+        file_name="power_plants_filtered.csv",
+        mime="text/csv"
+    )
+
+st.divider()
+
+st.caption(
+    "Global Power Plant Database | Exploratory Data Analysis"
+)
+3. Instalar y ejecutar
+En tu terminal:
+bash
+pip install streamlit pandas plotly
+Ejecuta:
+bash
+streamlit run app.py
+Carga tu archivo CSV del Global Power Plant Database desde el menú lateral.
+4. Estructura del proyecto
+text
+Global-Power-Plant-EDA/
+│
+├── app.py
+├── data/
+│   └── global_power_plant_database.csv
+│
+├── notebooks/
+│   └── EDA.ipynb
+│
+└── requirements.txt
+5. Quiero llevarlo a un nivel más profesional
+Hay algo importante: este dashboard es una primera versión general. Para que realmente represente tu EDA, sería ideal incorporar los hallazgos que ya identificaste, las conclusiones de tus gráficas y el tratamiento de datos que realizaste.
+¿Puedes adjuntarme tu notebook .ipynb o el CSV que utilizaste?
+Así puedo adaptar el dashboard a tus resultados reales, conservar tus análisis, incorporar tus visualizaciones y construir una interfaz más profesional, lista para presentar o publicar en Streamlit Community Cloud.
