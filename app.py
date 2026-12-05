@@ -396,7 +396,164 @@ with tab3:
         )
 
 
+
 # Pestaña 4: Hallazgos
 with tab4:
-    st.subheader("Hallazgos y recomendaciones")
-    st.info("Aquí explicaremos los resultados para una audiencia no técnica.")
+    st.header("Hallazgos y recomendaciones")
+
+    st.info(
+        "Esta sección presenta conclusiones generales del estudio. "
+        "No cambia con los filtros de la barra lateral."
+    )
+
+    # Resultados generales del dataset
+    total_centrales = len(df)
+    total_paises = df["country_long"].nunique()
+
+    capacidad_por_fuente = (
+        df.groupby("primary_fuel", as_index=False)["capacity_mw"]
+        .sum()
+        .sort_values("capacity_mw", ascending=False)
+    )
+
+    fuente_mayor = capacidad_por_fuente.iloc[0]
+
+    datos_completos = df.dropna(
+        subset=["capacity_mw", "estimated_generation_gwh"]
+    )
+
+    correlacion_global = datos_completos[
+        ["capacity_mw", "estimated_generation_gwh"]
+    ].corr().iloc[0, 1]
+
+    # Primera pregunta
+    st.subheader("¿Qué analicé?")
+
+    st.write(f"""
+    Analicé información de {total_centrales:,} centrales eléctricas
+    registradas en {total_paises} países, utilizando el
+    Global Power Plant Database.
+
+    Me concentré en conocer las fuentes de energía utilizadas,
+    la capacidad instalada de las centrales y su generación
+    eléctrica estimada.
+
+    La capacidad instalada indica cuánta potencia puede
+    proporcionar una central, mientras que la generación
+    representa la cantidad de electricidad producida durante
+    un periodo determinado. En este conjunto de datos, parte
+    de esa generación corresponde a valores estimados.
+    """)
+
+    # Segunda pregunta
+    st.subheader("¿Qué encontré?")
+
+    st.write(f"""
+    Al comparar las fuentes energéticas, encontré que
+    {fuente_mayor['primary_fuel']} concentra la mayor
+    capacidad instalada del conjunto, con
+    {fuente_mayor['capacity_mw']:,.0f} MW.
+
+    También observé que las centrales tienen tamaños muy
+    diferentes: existen instalaciones pequeñas y otras con
+    capacidades considerablemente mayores.
+
+    En la comparación entre carbón y gas, las centrales
+    de carbón presentaron una capacidad media de
+    {media_carbon:,.2f} MW, frente a {media_gas:,.2f} MW
+    de las centrales de gas.
+
+    Además, la capacidad instalada y la generación estimada
+    presentan una relación positiva importante entre
+    los registros que cuentan con ambas mediciones.
+    """)
+
+    # Primera visualización de apoyo
+    fig_h1 = px.bar(
+        capacidad_por_fuente,
+        x="primary_fuel",
+        y="capacity_mw",
+        title="¿Qué fuentes concentran mayor capacidad eléctrica?",
+        labels={
+            "primary_fuel": "Fuente de energía",
+            "capacity_mw": "Capacidad total (MW)"
+        }
+    )
+
+    st.plotly_chart(fig_h1, use_container_width=True)
+
+    st.caption(
+        "El gráfico compara la capacidad total registrada "
+        "para cada fuente de energía."
+    )
+
+    # Tercera pregunta
+    st.subheader("¿Qué significa?")
+
+    st.write(f"""
+    Estos resultados permiten identificar qué fuentes
+    energéticas concentran mayor capacidad de generación
+    y cómo se distribuye el tamaño de las centrales.
+
+    La diferencia entre carbón y gas muestra que las
+    centrales de ambos grupos no tienen, en promedio,
+    la misma capacidad instalada dentro de este conjunto
+    de datos.
+
+    También encontramos una relación positiva entre
+    capacidad y generación estimada, de aproximadamente
+    {correlacion_global:.2f} en una escala de -1 a 1.
+    Esto significa que las centrales de mayor capacidad
+    suelen presentar una mayor generación estimada,
+    aunque no demuestra que una variable sea por sí sola
+    la causa de la otra.
+
+    Es importante recordar que la capacidad disponible
+    no equivale necesariamente a la electricidad
+    que realmente produce una instalación.
+    """)
+
+    # Segunda visualización de apoyo
+    fig_h2 = px.scatter(
+        datos_completos,
+        x="capacity_mw",
+        y="estimated_generation_gwh",
+        title="¿Las centrales más grandes generan más electricidad?",
+        labels={
+            "capacity_mw": "Capacidad instalada (MW)",
+            "estimated_generation_gwh": "Generación estimada (GWh)"
+        },
+        opacity=0.5
+    )
+
+    st.plotly_chart(fig_h2, use_container_width=True)
+
+    st.caption(
+        "Cada punto representa una central. La generación "
+        "mostrada es estimada y no necesariamente corresponde "
+        "a producción real medida."
+    )
+
+    # Cuarta pregunta
+    st.subheader("¿Qué se recomendaría?")
+
+    st.write("""
+    Recomendaría utilizar esta información como punto
+    de partida para comparar la infraestructura energética
+    y conocer la participación de las diferentes fuentes.
+
+    Para tomar decisiones sobre nuevas inversiones,
+    ampliaciones o cambios tecnológicos, sería necesario
+    complementar estos resultados con información
+    actualizada de producción real, costos, disponibilidad
+    de las centrales e impacto ambiental.
+
+    También es conveniente revisar por separado los países
+    y las tecnologías, porque las diferencias observadas
+    a escala mundial no necesariamente representan
+    la situación de cada región.
+
+    Este análisis permite identificar patrones generales,
+    pero no debe utilizarse como único criterio para
+    tomar decisiones de inversión energética.
+    """)
