@@ -1,5 +1,7 @@
 import streamlit as st
 import pandas as pd
+import plotly.express as px
+from scipy import stats
 from pathlib import Path
 
 # 1. Configuración de la página
@@ -129,5 +131,272 @@ st.caption(
     "La desviación estándar indica cuánto varía su capacidad respecto a ese promedio."
 )
 
-st.subheader("Vista previa de los datos filtrados")
-st.dataframe(df_filtrado.head(10), use_container_width=True)
+
+# 6. Secciones principales del dashboard
+tab1, tab2, tab3, tab4 = st.tabs([
+    "📋 Exploración de datos",
+    "📊 Visualizaciones",
+    "📈 Validación estadística",
+    "💡 Hallazgos"
+])
+
+# Pestaña 1: Exploración de datos
+with tab1:
+    st.subheader("Exploración de centrales eléctricas")
+
+    st.write(
+        "Consulta los registros que cumplen los filtros seleccionados. "
+        "Puedes ordenar las columnas y descargar los resultados."
+    )
+
+    columnas_tabla = [
+        "country_long",
+        "name",
+        "primary_fuel",
+        "capacity_mw",
+        "estimated_generation_gwh"
+    ]
+
+    tabla = df_filtrado[columnas_tabla].rename(columns={
+        "country_long": "País",
+        "name": "Central eléctrica",
+        "primary_fuel": "Fuente energética",
+        "capacity_mw": "Capacidad instalada (MW)",
+        "estimated_generation_gwh": "Generación estimada (GWh)"
+    })
+
+    st.dataframe(
+        tabla,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.download_button(
+        "📥 Descargar datos filtrados",
+        data=tabla.to_csv(index=False).encode("utf-8-sig"),
+        file_name="centrales_filtradas.csv",
+        mime="text/csv"
+    )
+
+# Pestaña 2: Visualizaciones
+with tab2:
+    st.subheader("Panorama de la capacidad eléctrica")
+
+    st.write(
+        "Estos gráficos muestran cómo se distribuye la capacidad "
+        "instalada de las centrales y su relación con la generación "
+        "eléctrica estimada. Los resultados cambian con los filtros."
+    )
+
+    # Gráfico 1: Distribución de la capacidad instalada
+    datos_capacidad = df_filtrado.dropna(subset=["capacity_mw"])
+
+    st.markdown("### 1. ¿Cómo se distribuye la capacidad de las centrales?")
+
+    if not datos_capacidad.empty:
+        fig1 = px.histogram(
+            datos_capacidad,
+            x="capacity_mw",
+            nbins=40,
+            title="Cantidad de centrales según su capacidad",
+            labels={
+                "capacity_mw": "Capacidad instalada (MW)"
+            }
+        )
+
+        fig1.update_layout(
+            xaxis_title="Capacidad instalada (MW)",
+            yaxis_title="Número de centrales"
+        )
+
+        st.plotly_chart(fig1, use_container_width=True)
+
+        st.caption(
+            "Las barras muestran cuántas centrales se encuentran "
+            "en cada intervalo de capacidad. Una barra más alta "
+            "indica una mayor concentración de centrales."
+        )
+    else:
+        st.warning("No hay datos de capacidad para mostrar.")
+
+    st.divider()
+
+    # Gráfico 2: Capacidad total por fuente energética
+    st.markdown("### 2. ¿Qué fuentes concentran más capacidad eléctrica?")
+
+    if not datos_capacidad.empty:
+        capacidad_fuentes = (
+            datos_capacidad
+            .groupby("primary_fuel", as_index=False)["capacity_mw"]
+            .sum()
+            .sort_values("capacity_mw", ascending=False)
+        )
+
+        fig2 = px.bar(
+            capacidad_fuentes,
+            x="primary_fuel",
+            y="capacity_mw",
+            title="Capacidad instalada total por fuente energética",
+            labels={
+                "primary_fuel": "Fuente energética",
+                "capacity_mw": "Capacidad total (MW)"
+            }
+        )
+
+        st.plotly_chart(fig2, use_container_width=True)
+
+        fuente_principal = capacidad_fuentes.iloc[0]
+
+        st.caption(
+            f"En los datos filtrados, {fuente_principal['primary_fuel']} "
+            f"concentra la mayor capacidad instalada, con "
+            f"{fuente_principal['capacity_mw']:,.0f} MW."
+        )
+    else:
+        st.warning("No hay datos para comparar fuentes energéticas.")
+
+    st.divider()
+
+    # Gráfico 3: Capacidad y generación estimada
+    st.markdown(
+        "### 3. ¿Cómo se relacionan la capacidad y la generación estimada?"
+    )
+
+    datos_relacion = df_filtrado.dropna(
+        subset=["capacity_mw", "estimated_generation_gwh"]
+    )
+
+    if not datos_relacion.empty:
+        fig3 = px.scatter(
+            datos_relacion,
+            x="capacity_mw",
+            y="estimated_generation_gwh",
+            color="primary_fuel",
+            hover_name="name",
+            opacity=0.6,
+            title="Capacidad instalada y generación eléctrica estimada",
+            labels={
+                "capacity_mw": "Capacidad instalada (MW)",
+                "estimated_generation_gwh": "Generación estimada (GWh)",
+                "primary_fuel": "Fuente energética"
+            }
+        )
+
+        st.plotly_chart(fig3, use_container_width=True)
+
+        st.caption(
+            "Cada punto representa una central eléctrica. "
+            "El gráfico permite explorar si las centrales con mayor "
+            "capacidad también presentan mayor generación estimada. "
+            "Esta relación no demuestra por sí sola causalidad."
+        )
+    else:
+        st.warning(
+            "No hay registros completos de capacidad y generación "
+            "estimada para mostrar esta relación."
+        )
+
+
+
+# Pestaña 3: Validación estadística
+with tab3:
+    st.subheader("¿Qué centrales tienen mayor capacidad: carbón o gas?")
+
+    st.info(
+        "Esta comparación utiliza todos los registros originales "
+        "válidos de carbón y gas. No cambia con los filtros laterales."
+    )
+
+    # Obtener las capacidades de los dos grupos
+    carbon = df.loc[
+        df["primary_fuel"] == "Coal", "capacity_mw"
+    ].dropna()
+
+    gas = df.loc[
+        df["primary_fuel"] == "Gas", "capacity_mw"
+    ].dropna()
+
+    if len(carbon) >= 2 and len(gas) >= 2:
+
+        # Calcular promedios y diferencia
+        media_carbon = carbon.mean()
+        media_gas = gas.mean()
+        diferencia = media_carbon - media_gas
+
+        # Prueba t de Welch: no supone varianzas iguales
+        resultado = stats.ttest_ind(
+            carbon,
+            gas,
+            equal_var=False
+        )
+
+        # Mostrar indicadores
+        c1, c2, c3 = st.columns(3)
+
+        c1.metric(
+            "Capacidad media - Carbón",
+            f"{media_carbon:,.2f} MW"
+        )
+
+        c2.metric(
+            "Capacidad media - Gas",
+            f"{media_gas:,.2f} MW"
+        )
+
+        c3.metric(
+            "Diferencia de capacidad",
+            f"{diferencia:,.2f} MW"
+        )
+
+        # Interpretación para audiencia no técnica
+        if resultado.pvalue < 0.05:
+            st.success(
+                f"En el conjunto analizado, las centrales de carbón "
+                f"tienen una capacidad media {diferencia:,.2f} MW "
+                f"mayor que las de gas. La prueba estadística indica "
+                f"que existe evidencia suficiente para considerar "
+                f"que los promedios son diferentes."
+            )
+        else:
+            st.info(
+                "La prueba no encontró evidencia estadística suficiente "
+                "para concluir que las capacidades medias sean diferentes."
+            )
+
+        st.caption(
+            "Esta comparación no demuestra que el combustible "
+            "utilizado sea la causa de la diferencia."
+        )
+
+        # Detalles para quien desee profundizar
+        with st.expander("Ver detalles de la prueba estadística"):
+            st.write(f"Centrales de carbón: {len(carbon):,}")
+            st.write(f"Centrales de gas: {len(gas):,}")
+            st.write(f"Estadístico t: {resultado.statistic:.4f}")
+            st.write(f"Valor p: {resultado.pvalue:.4e}")
+            st.write("Nivel de significancia: 0.05")
+
+            st.write(
+                "El valor p ayuda a evaluar si una diferencia como "
+                "la observada sería poco compatible con la hipótesis "
+                "de que ambos grupos tienen el mismo promedio."
+            )
+
+            st.warning(
+                "La interpretación de esta prueba supone que las "
+                "observaciones son independientes. Además, las "
+                "diferencias de tecnología, ubicación y operación "
+                "pueden influir en los resultados."
+            )
+
+    else:
+        st.warning(
+            "No hay suficientes registros válidos de carbón y gas "
+            "para realizar la comparación."
+        )
+
+
+# Pestaña 4: Hallazgos
+with tab4:
+    st.subheader("Hallazgos y recomendaciones")
+    st.info("Aquí explicaremos los resultados para una audiencia no técnica.")
