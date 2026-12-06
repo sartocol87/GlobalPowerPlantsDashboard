@@ -1,0 +1,17 @@
+«Prompt utilizado»
+
+Tengo un análisis donde encontré que la correlación entre capacity_mw y estimated_generation_gwh es de 0,9090.
+
+Escríbeme el texto para la sección de hallazgos del dashboard dirigido al gerente de una empresa que no sabe de estadística.
+
+RESPUESTA DE LA IA
+
+### Hallazgos: Relación entre capacidad instalada y generación de energía
+
+Se identificó una relación positiva muy fuerte (0,9090) entre la capacidad instalada de las plantas de generación (`capacity_mw`) y la generación estimada de energía (`estimated_generation_gwh`).
+
+Esto significa que, en general, las plantas con mayor capacidad instalada tienden a tener una mayor generación estimada de energía. Este resultado evidencia que la capacidad de generación es un factor estrechamente relacionado con el potencial de producción energética de la empresa.
+
+Implicación para la gestión: La capacidad instalada es una variable clave para analizar y proyectar la generación de energía, por lo que debe considerarse en la planificación operativa y en las decisiones de inversión.
+
+Nota: Esta relación muestra una asociación entre las variables, pero no significa que aumentar la capacidad instalada garantice automáticamente un incremento proporcional en la generación real.

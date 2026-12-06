@@ -12,16 +12,17 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# 2. Carga de datos
+# 2. Carga y validación de datos
 @st.cache_data
 def cargar_datos():
     ruta = Path(__file__).resolve().parent / "data" / "global_power_plant_database.csv"
 
     df = pd.read_csv(ruta, low_memory=False)
 
-    # Adaptar el nombre de la columna al utilizado en el análisis
+    # Renombrar fuel1 como primary_fuel sin modificar el CSV original
     df = df.rename(columns={'fuel1':'primary_fuel'})
     
+    # Comprobar que existan las columnas necesarias para el dashboard
     columnas_requeridas = [
         "country_long",
         "primary_fuel",
@@ -50,7 +51,7 @@ except Exception as error:
     st.stop()
 
 
-# Filtros interactivos
+# 3. Filtros interactivos
 with st.sidebar:
     st.header("⚡ Filtros")
 
@@ -71,7 +72,7 @@ with st.sidebar:
         value=(capacidad_min, capacidad_max)
     )
 
-# Aplicar filtros sin modificar el DataFrame original
+# 4. Aplicación de filtros
 df_filtrado = df.copy()
 
 if combustible != "Todas":
@@ -87,9 +88,7 @@ df_filtrado = df_filtrado[
 ]
 
 
-
-
-# 3. Encabezado
+# 5. Encabezado del dashboard
 st.title("⚡ Panorama energético mundial")
 st.caption("Global Power Plant Database | Análisis de centrales eléctricas")
 
@@ -98,7 +97,7 @@ st.write(
     "y la generación eléctrica estimada de centrales de diferentes países."
 )
 
-# 5. Indicadores principales
+# 6. Indicadores principales
 st.subheader("Indicadores principales")
 
 cantidad = len(df_filtrado)
@@ -132,8 +131,7 @@ st.caption(
 )
 
 
-# Estadísticas globales para la comparación carbón vs. gas
-# Se calculan una sola vez y no dependen de los filtros.
+# 7. Estadísticas globales: comparación carbón vs. gas
 
 carbon = df.loc[
     df["primary_fuel"] == "Coal", "capacity_mw"
@@ -170,7 +168,7 @@ else:
     resultado = None
 
 
-# 6. Secciones principales del dashboard
+# 8. Secciones principales del dashboard
 tab1, tab2, tab3, tab4 = st.tabs([
     "📋 Exploración de datos",
     "📊 Visualizaciones",
@@ -440,7 +438,7 @@ with tab3:
 
 
 
-# Pestaña 4: Hallazgos
+# Pestaña 4: Hallazgos y recomendaciones
 with tab4:
     st.header("Hallazgos y recomendaciones")
 
@@ -543,13 +541,22 @@ with tab4:
     la misma capacidad instalada dentro de este conjunto
     de datos.
 
-    También encontramos una relación positiva entre
-    capacidad y generación estimada, de aproximadamente
-    {correlacion_global:.2f} en una escala de -1 a 1.
-    Esto significa que las centrales de mayor capacidad
-    suelen presentar una mayor generación estimada,
-    aunque no demuestra que una variable sea por sí sola
-    la causa de la otra.
+    
+    El análisis encontró una relación positiva muy fuerte
+    entre la capacidad instalada y la generación eléctrica
+    estimada, con una correlación de {correlacion_global:.4f}.
+
+    Esto indica que, en general, las centrales con mayor
+    capacidad instalada también presentan una mayor
+    generación estimada. Sin embargo, no todas aprovechan
+    su capacidad de la misma manera y esta relación
+    no demuestra por sí sola una relación de causa y efecto.
+
+    Por lo tanto, aunque la capacidad instalada es útil
+    para comparar centrales, sería necesario contar con
+    información de generación real y condiciones operativas
+    antes de realizar proyecciones confiables.
+
 
     Es importante recordar que la capacidad disponible
     no equivale necesariamente a la electricidad
