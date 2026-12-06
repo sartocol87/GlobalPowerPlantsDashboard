@@ -183,51 +183,7 @@ Las bibliotecas utilizadas son:
 
 Las dependencias se encuentran especificadas en `requirements.txt`.
 
-## 9. Ejecución local
-
-### Paso 1. Clonar el repositorio
-
-```bash
-git clone https://github.com/sartocol87/GlobalPowerPlantsDashboard.git
-```
-
-### Paso 2. Entrar al proyecto
-
-```bash
-cd GlobalPowerPlantsDashboard
-```
-
-### Paso 3. Crear un entorno virtual
-
-```bash
-python -m venv .venv
-```
-
-Activar el entorno en Windows PowerShell:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-### Paso 4. Instalar las dependencias
-
-```bash
-python -m pip install -r requirements.txt
-```
-
-### Paso 5. Ejecutar la aplicación
-
-```bash
-python -m streamlit run app.py
-```
-
-El dashboard estará disponible normalmente en:
-
-http://localhost:8501
-
-Para ejecutar la aplicación es necesario conservar el archivo CSV en la carpeta `data/`.
-
-## 10. Uso de inteligencia artificial
+## 9. Uso de inteligencia artificial
 
 Durante el desarrollo se utilizó ChatGPT como herramienta de apoyo para generar propuestas, revisar código y evaluar la comunicación de los resultados.
 
@@ -268,16 +224,3 @@ Repositorio público del conjunto de datos:
 
 https://github.com/wri/global-power-plant-database
 
-## 13. Autor
-
-**Saady Alberto García Galvis**
-
-Universidad Nacional Abierta y a Distancia — UNAD
-
-Ingeniería de Sistemas
-
-Especialización en Ciencia de Datos y Analítica
-
-Asignatura: Programación para el Análisis de Datos
-
-Grupo 15 — 2026
