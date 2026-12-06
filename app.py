@@ -153,6 +153,19 @@ if len(carbon) >= 2 and len(gas) >= 2:
         gas,
         equal_var=False
     )
+    
+    ic_95 = resultado.confidence_interval(confidence_level=0.95)
+
+    # Tamaño del efecto: d de Cohen
+    n1, n2 = len(carbon), len(gas)
+
+    varianza_combinada = (
+        ((n1 - 1) * carbon.var(ddof=1) +
+        (n2 - 1) * gas.var(ddof=1))
+        / (n1 + n2 - 2)
+    )
+
+    cohen_d = diferencia / (varianza_combinada ** 0.5)
 else:
     resultado = None
 
@@ -359,7 +372,7 @@ with tab3:
             elif diferencia < 0:
                 comparacion = "gas tienen mayor capacidad media que las de carbón"
             else:
-                comparacion = "ambos grupos tienen la misma capacidad media"
+                comparacion = "carbón y gas presentan la misma capacidad media"
 
             st.success(
                 f"En el conjunto analizado, las centrales de {comparacion}, "
@@ -384,6 +397,16 @@ with tab3:
             st.write(f"Centrales de gas: {len(gas):,}")
             st.write(f"Estadístico t: {resultado.statistic:.4f}")
             st.write(f"Valor p: {resultado.pvalue:.4e}")
+            st.write(
+                    f"Intervalo de confianza del 95 %: "
+                    f"{ic_95.low:,.2f} a {ic_95.high:,.2f} MW"
+                )
+            st.write(f"Tamaño del efecto (d de Cohen): {cohen_d:.4f}")
+            st.write(
+                "El tamaño del efecto permite valorar la magnitud "
+                "de la diferencia entre ambos grupos, más allá de "
+                "determinar si es estadísticamente significativa."
+            )
             st.write("Nivel de significancia: 0.05")
 
             st.write(
@@ -399,11 +422,21 @@ with tab3:
                 "pueden influir en los resultados."
             )
 
+        st.info(
+            f"El análisis estima que la diferencia promedio entre carbón "
+            f"y gas se encuentra entre {ic_95.low:,.2f} y "
+            f"{ic_95.high:,.2f} MW, con un nivel de confianza del 95 %. "
+            "Este intervalo expresa la incertidumbre estadística "
+            "de la comparación."
+        )
+
     else:
         st.warning(
             "No hay suficientes registros válidos de carbón y gas "
             "para realizar la comparación."
         )
+
+   
 
 
 
