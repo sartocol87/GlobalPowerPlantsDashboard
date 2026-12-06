@@ -132,6 +132,31 @@ st.caption(
 )
 
 
+# Estadísticas globales para la comparación carbón vs. gas
+# Se calculan una sola vez y no dependen de los filtros.
+
+carbon = df.loc[
+    df["primary_fuel"] == "Coal", "capacity_mw"
+].dropna()
+
+gas = df.loc[
+    df["primary_fuel"] == "Gas", "capacity_mw"
+].dropna()
+
+media_carbon = carbon.mean()
+media_gas = gas.mean()
+diferencia = media_carbon - media_gas
+
+if len(carbon) >= 2 and len(gas) >= 2:
+    resultado = stats.ttest_ind(
+        carbon,
+        gas,
+        equal_var=False
+    )
+else:
+    resultado = None
+
+
 # 6. Secciones principales del dashboard
 tab1, tab2, tab3, tab4 = st.tabs([
     "📋 Exploración de datos",
@@ -307,29 +332,8 @@ with tab3:
         "válidos de carbón y gas. No cambia con los filtros laterales."
     )
 
-    # Obtener las capacidades de los dos grupos
-    carbon = df.loc[
-        df["primary_fuel"] == "Coal", "capacity_mw"
-    ].dropna()
-
-    gas = df.loc[
-        df["primary_fuel"] == "Gas", "capacity_mw"
-    ].dropna()
-
-    if len(carbon) >= 2 and len(gas) >= 2:
-
-        # Calcular promedios y diferencia
-        media_carbon = carbon.mean()
-        media_gas = gas.mean()
-        diferencia = media_carbon - media_gas
-
-        # Prueba t de Welch: no supone varianzas iguales
-        resultado = stats.ttest_ind(
-            carbon,
-            gas,
-            equal_var=False
-        )
-
+    if resultado is not None:
+        
         # Mostrar indicadores
         c1, c2, c3 = st.columns(3)
 
@@ -350,12 +354,18 @@ with tab3:
 
         # Interpretación para audiencia no técnica
         if resultado.pvalue < 0.05:
+            if diferencia > 0:
+                comparacion = "carbón tienen mayor capacidad media que las de gas"
+            elif diferencia < 0:
+                comparacion = "gas tienen mayor capacidad media que las de carbón"
+            else:
+                comparacion = "ambos grupos tienen la misma capacidad media"
+
             st.success(
-                f"En el conjunto analizado, las centrales de carbón "
-                f"tienen una capacidad media {diferencia:,.2f} MW "
-                f"mayor que las de gas. La prueba estadística indica "
-                f"que existe evidencia suficiente para considerar "
-                f"que los promedios son diferentes."
+                f"En el conjunto analizado, las centrales de {comparacion}, "
+                f"con una diferencia de {abs(diferencia):,.2f} MW. "
+                "La prueba estadística indica que existe evidencia "
+                "suficiente para considerar que los promedios son diferentes."
             )
         else:
             st.info(

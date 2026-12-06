@@ -1,0 +1,775 @@
+# Evaluación técnica del dashboard de Streamlit: Panorama energético mundial
+
+He revisado el código completo. Mi valoración general es que tienes una buena estructura de dashboard analítico, con una separación razonable entre exploración, visualización, validación estadística y conclusiones.
+
+Se nota que has intentado construir algo más que una aplicación para mostrar gráficos: existe una intención de contar una historia con los datos y traducir los resultados estadísticos a conclusiones comprensibles.
+
+Sin embargo, hay algunos problemas que conviene resolver antes de considerar el dashboard terminado. Los más importantes están relacionados con la consistencia de los resultados, la robustez de la narrativa, el rendimiento y la experiencia de navegación.
+0
+## 1. Evaluación general
+
+Valoración global
+
+# 8/10
+
+Evaluación cualitativa del código proporcionado, no una medición de rendimiento ejecutada.
+
+Estructura y organización
+
+9/10
+
+Eficiencia y rendimiento
+
+7/10
+
+Experiencia de usuario
+
+8/10
+
+Narrativa y comunicación
+
+8/10
+
+Buenas prácticas Streamlit
+
+7/10
+
+Robustez estadística
+
+7/10
+
+Mi diagnóstico: no necesitas reconstruir la aplicación desde cero. Necesitas refinar algunos componentes y corregir ciertas inconsistencias analíticas.
+
+# 2. Eficiencia del código y posibles optimizaciones
+
+## 2.1. Carga de datos: buena implementación
+
+Tu función:
+
+python
+
+```python
+@st.cache_data
+def cargar_datos():
+    ruta = Path(__file__).resolve().parent / "data" / "global_power_plant_database.csv"
+    df = pd.read_csv(ruta, low_memory=False)
+```
+
+Es una buena práctica.
+
+Aspectos positivos:
+
+- Utilizas `@st.cache_data` para evitar leer el CSV en cada interacción.
+- Construyes la ruta con `Path`, evitando depender del directorio desde el que se ejecuta Streamlit.
+- Validaciones las columnas necesarias.
+- Conviertes las variables numéricas explícitamente.
+
+Mejora recomendada: agrega validaciones para detectar valores negativos o inconsistencias en las variables.
+
+Por ejemplo:
+
+python
+
+```python
+for columna in ["capacity_mw", "estimated_generation_gwh"]:
+    df[columna] = pd.to_numeric(
+        df[columna],
+        errors="coerce"
+    )
+
+df.loc[df["capacity_mw"] < 0, "capacity_mw"] = pd.NA
+
+df.loc[
+    df["estimated_generation_gwh"] < 0,
+    "estimated_generation_gwh"
+] = pd.NA
+```
+
+Esto evita que registros físicamente sospechosos distorsionen los indicadores.
+
+Importante: antes de eliminar valores negativos, conviene verificar si representan errores de origen o convenciones particulares del dataset.
+
+## 2.2. Copia innecesaria del DataFrame
+
+Actualmente haces:
+
+python
+
+```python
+df_filtrado = df.copy()
+```
+
+Y después aplicas dos filtros sucesivos.
+
+No es incorrecto, pero puedes simplificarlo:
+
+python
+
+```python
+mascara = pd.Series(True, index=df.index)
+
+if combustible != "Todas":
+    mascara &= df["primary_fuel"].eq(combustible)
+
+mascara &= df["capacity_mw"].between(
+    rango_capacidad[0],
+    rango_capacidad[1]
+)
+
+df_filtrado = df.loc[mascara]
+```
+
+Ventajas:
+
+- Evitas una copia inicial completa.
+- Centralizas las condiciones.
+- Facilitas incorporar nuevos filtros.
+- Conservas intacto el DataFrame original.
+
+Para un dataset de tamaño moderado, la diferencia no será necesariamente enorme, pero es una implementación más limpia.
+
+## 2.3. Cálculos repetidos
+
+En tu aplicación calculas varias veces agrupaciones y estadísticas.
+
+Por ejemplo:
+
+python
+
+```python
+capacidad_por_fuente = (
+    df.groupby("primary_fuel", as_index=False)["capacity_mw"]
+    .sum()
+)
+```
+
+Y vuelves a calcular una agrupación equivalente dentro de la pestaña de visualizaciones.
+
+Mi recomendación es calcular los indicadores generales una sola vez y reutilizarlos.
+
+Por ejemplo:
+
+python
+
+```python
+resumen_global = (
+    df.groupby("primary_fuel", dropna=False)
+    .agg(
+        capacidad_total=("capacity_mw", "sum"),
+        cantidad_centrales=("name", "count"),
+        capacidad_media=("capacity_mw", "mean")
+    )
+    .reset_index()
+    .sort_values(
+        "capacidad_total",
+        ascending=False
+    )
+)
+```
+
+Después puedes utilizar `resumen_global` tanto para los gráficos como para los hallazgos.
+
+También puedes aprovechar:
+
+python
+
+```python
+@st.cache_data
+def calcular_resumen(data):
+    return (
+        data.groupby("primary_fuel")
+        ["capacity_mw"]
+        .sum()
+        .sort_values(ascending=False)
+    )
+```
+
+Esto resulta especialmente útil cuando los cálculos son costosos y se repiten con frecuencia.
+
+## 2.4. Gráficos con demasiados registros
+
+Tu gráfico de dispersión utiliza todos los registros completos:
+
+python
+
+```python
+fig3 = px.scatter(
+    datos_relacion,
+    x="capacity_mw",
+    y="estimated_generation_gwh",
+    color="primary_fuel",
+    hover_name="name",
+    opacity=0.6
+)
+```
+
+Puede convertirse en un problema si existen miles de centrales.
+
+Posibles consecuencias:
+
+- Renderizado lento.
+- Demasiados puntos superpuestos.
+- Dificultad para identificar patrones.
+- Leyendas extensas.
+
+Recomiendo:
+
+- Utilizar una muestra para visualizaciones exploratorias cuando el volumen sea elevado.
+- Considerar `render_mode="webgl"`.
+- Incorporar una escala logarítmica cuando la distribución esté muy sesgada.
+- Permitir seleccionar las fuentes energéticas que se quieren comparar.
+
+Por ejemplo:
+
+python
+
+```python
+fig3 = px.scatter(
+    datos_relacion,
+    x="capacity_mw",
+    y="estimated_generation_gwh",
+    color="primary_fuel",
+    hover_name="name",
+    opacity=0.5,
+    render_mode="webgl",
+    log_x=True,
+    log_y=True
+)
+```
+
+Atención: las escalas logarítmicas requieren valores positivos. Si existen ceros, debes filtrarlos o utilizar otra transformación.
+
+# 3. Experiencia del usuario: filtros y gráficos
+
+## 3.1. Filtros actuales
+
+Bien implementadosTienes dos filtros:
+
+- Fuente energética.
+- Capacidad instalada.
+
+Son intuitivos y fáciles de entender.
+
+Sin embargo, considero que son insuficientes para explorar un conjunto de datos de centrales eléctricas de diferentes países.
+
+### Mi propuesta de mejora
+
+Vista propuesta de la barra lateral
+
+Ejemplo conceptual de cómo organizaría los filtros.
+
+## ⚡ Filtros de exploración
+
+PaísTodos los países
+
+Fuente energéticaTodas las fuentes
+
+Capacidad instalada (MW)0 MW
+
+1.000 MW
+
+Generación estimada (GWh)Todos los valores
+
+ Restablecer filtros (ejemplo)
+
+Recomiendo incorporar:
+
+1. País: permite comparar territorios.
+2. Fuente energética: ya lo tienes.
+3. Capacidad instalada: ya lo tienes.
+4. Generación estimada: permite analizar centrales según su producción estimada.
+
+También agregaría una opción para restablecer los filtros.
+
+Una observación importante: el filtro de capacidad utiliza los valores mínimo y máximo del dataset. Si existen valores extremos, el rango puede resultar poco práctico.
+
+Puedes utilizar percentiles para establecer límites iniciales más útiles:
+
+python
+
+```python
+capacidad_min = float(
+    df["capacity_mw"].quantile(0.01)
+)
+
+capacidad_max = float(
+    df["capacity_mw"].quantile(0.99)
+)
+```
+
+Pero debes dejar claro que el filtro inicial representa el 98 % central de la distribución, no todo el conjunto.
+
+## 3.2. Evaluación de los gráficos
+
+Histogram, Right-skewed Distribution | BioRender Science Templates
+
+Gráfico 1. Histograma de capacidad
+
+Adecuado- Explica la distribución de las centrales.
+- Permite identificar concentraciones.
+- Puede ocultar diferencias entre instalaciones pequeñas y grandes.
+
+Mejora: incorporar escala logarítmica o un gráfico complementario de caja y bigotes.
+
+Here's How Fracking and Renewables Are Changing US Energy Production | OhmConnect
+
+Gráfico 2. Capacidad por fuente
+
+Muy adecuado- Facilita comparar fuentes.
+- La ordenación descendente es correcta.
+
+Mejora: utilizar barras horizontales para facilitar la lectura de categorías.
+
+Lesson 9 — Correlation | High School Statistics Textbook
+
+Gráfico 3. Capacidad y generación
+
+Necesita ajustes- Es analíticamente interesante.
+- La superposición puede dificultar su interpretación.
+- Los puntos extremos pueden comprimir la nube principal.
+
+Mejora: escala logarítmica, selección de fuente y línea de tendencia descriptiva.
+
+### Una mejora visual importante
+
+En el gráfico de barras utilizaría:
+
+python
+
+```python
+fig2 = px.bar(
+    capacidad_fuentes.sort_values(
+        "capacity_mw",
+        ascending=True
+    ),
+    x="capacity_mw",
+    y="primary_fuel",
+    orientation="h",
+    text_auto=".2s",
+    labels={
+        "primary_fuel": "Fuente energética",
+        "capacity_mw": "Capacidad instalada (MW)"
+    },
+    title="Capacidad instalada por fuente energética"
+)
+```
+
+Las barras horizontales son especialmente útiles cuando los nombres de las categorías son largos.
+
+# 4. Claridad de la narrativa para una audiencia no técnica
+
+Esta es una de las fortalezas de tu aplicación.
+
+Has construido una secuencia bastante lógica:
+
+1. ¿Qué analicé?
+2. ¿Qué encontré?
+3. ¿Qué significa?
+4. ¿Qué se recomendaría?
+
+Es una buena estructura narrativa.
+
+Sin embargo, hay tres problemas que debes corregir.
+
+## 4.1. Los resultados de las pestañas no siempre corresponden a los mismos datos
+
+Este es uno de los aspectos más importantes.
+
+En las primeras pestañas utilizas:
+
+python
+
+```python
+df_filtrado
+```
+
+Pero en validación estadística utilizas:
+
+python
+
+```python
+df
+```
+
+Y en hallazgos también utilizas:
+
+python
+
+```python
+df
+```
+
+Esto significa que los filtros laterales no afectan a todas las secciones.
+
+No es necesariamente incorrecto, pero puede confundir al usuario.
+
+Por ejemplo:
+
+- El usuario selecciona Colombia.
+- Selecciona energía solar.
+- Visualiza los gráficos correspondientes a Colombia y energía solar.
+- Entra en hallazgos y encuentra conclusiones del mundo completo.
+
+La información puede ser correcta, pero la experiencia resulta inconsistente.
+
+Recomendación: incorpora una etiqueta visible que indique el alcance de cada sección.
+
+Por ejemplo:
+
+- Exploración: resultados según filtros seleccionados.
+- Visualizaciones: resultados según filtros seleccionados.
+- Validación estadística: comparación global entre carbón y gas.
+- Hallazgos: conclusiones generales del conjunto de datos.
+
+Ya tienes mensajes informativos que explican parte de esto. Mi recomendación es hacerlos más visibles y utilizar un lenguaje uniforme.
+
+## 4.2. Existe una inconsistencia en la comparación entre carbón y gas
+
+En la pestaña estadística calculas:
+
+python
+
+```python
+diferencia = media_carbon - media_gas
+```
+
+Y posteriormente interpretas el resultado de esta manera:
+
+python
+
+```python
+f"Las centrales de carbón tienen una capacidad media "
+f"{diferencia:,.2f} MW mayor que las de gas."
+```
+
+El problema es que esta frase solo es correcta si `diferencia` es positiva.
+
+Si las centrales de gas tienen mayor capacidad media, la interpretación será incorrecta.
+
+Además, en la pestaña de hallazgos utilizas:
+
+python
+
+```python
+media_carbon
+media_gas
+```
+
+Estas variables se calculan dentro de un bloque condicional de otra pestaña.
+
+Esto genera un problema de diseño y robustez: si no existen suficientes registros de carbón y gas, las variables podrían no estar definidas cuando se construyan los hallazgos.
+
+Solución: calcula las estadísticas globales antes de definir las pestañas.
+
+Por ejemplo:
+
+python
+
+```python
+carbon = df.loc[
+    df["primary_fuel"].eq("Coal"),
+    "capacity_mw"
+].dropna()
+
+gas = df.loc[
+    df["primary_fuel"].eq("Gas"),
+    "capacity_mw"
+].dropna()
+
+media_carbon = carbon.mean()
+media_gas = gas.mean()
+
+diferencia = media_carbon - media_gas
+
+if diferencia > 0:
+    interpretacion = "carbón tiene mayor capacidad media"
+elif diferencia < 0:
+    interpretacion = "gas tiene mayor capacidad media"
+else:
+    interpretacion = "ambos grupos tienen la misma capacidad media"
+```
+
+Así evitas depender de variables creadas durante la ejecución de otra sección.
+
+## 4.3. La narrativa necesita diferenciar asociación y causalidad
+
+Has hecho algo bien al advertir que la correlación no demuestra causalidad.
+
+Pero puedes mejorar la explicación.
+
+Actualmente dices:
+
+> La capacidad instalada y la generación estimada presentan una relación positiva importante.
+
+Una versión más comprensible sería:
+
+"En general, las centrales con mayor capacidad instalada tienden a presentar mayores niveles de generación eléctrica estimada. Sin embargo, esto no significa que todas produzcan la misma cantidad de electricidad por unidad de capacidad."
+
+Esta segunda explicación introduce una cuestión importante: el aprovechamiento de la capacidad instalada.
+
+Podrías incorporar como indicador futuro el factor de capacidad, siempre que tengas los datos temporales y de generación necesarios para calcularlo correctamente.
+
+## 4.4. El lenguaje de los hallazgos debe evitar afirmaciones absolutas
+
+Por ejemplo:
+
+python
+
+```python
+"Las centrales de carbón presentaron una capacidad media..."
+```
+
+Es correcto como descripción de los datos.
+
+Pero debes acompañarlo de:
+
+- Número de centrales comparadas.
+- Diferencia de medias.
+- Intervalo de confianza.
+- Valor p.
+- Limitaciones de la comparación.
+
+Esto permite que una audiencia no técnica comprenda tanto el resultado como su alcance.
+
+# 5. Validación estadística: aspectos que mejoraría
+
+Utilizas una prueba t de Welch:
+
+python
+
+```python
+resultado = stats.ttest_ind(
+    carbon,
+    gas,
+    equal_var=False
+)
+```
+
+Buena elección metodológica inicialEs apropiada para comparar medias de dos grupos independientes cuando no quieres asumir varianzas iguales.
+
+Pero hay algunos aspectos adicionales.
+
+### A. Incorporar el intervalo de confianza
+
+No basta con informar si existe una diferencia estadísticamente significativa.
+
+También es importante conocer la magnitud y la incertidumbre de esa diferencia.
+
+Puedes calcular el intervalo de confianza de Welch:
+
+python
+
+```python
+import numpy as np
+from scipy import stats
+
+n1, n2 = len(carbon), len(gas)
+
+v1, v2 = carbon.var(ddof=1), gas.var(ddof=1)
+
+se = np.sqrt(v1/n1 + v2/n2)
+
+grados_libertad = (
+    (v1/n1 + v2/n2) ** 2
+    /
+    (
+        (v1/n1)**2/(n1-1)
+        +
+        (v2/n2)**2/(n2-1)
+    )
+)
+
+critico = stats.t.ppf(
+    0.975,
+    grados_libertad
+)
+
+ic_inferior = diferencia - critico * se
+ic_superior = diferencia + critico * se
+```
+
+Esto te permitirá comunicar:
+
+"La diferencia media estimada es de X MW, con un intervalo de confianza del 95 % entre A y B MW".
+
+### B. Considerar la distribución de los datos
+
+La capacidad instalada suele presentar distribuciones asimétricas.
+
+Por eso, además de comparar las medias, sería interesante mostrar:
+
+- Mediana.
+- Primer y tercer cuartil.
+- Distribución de capacidades por combustible.
+
+También podrías explorar una prueba de Mann-Whitney, aunque debes recordar que no es simplemente una prueba alternativa de igualdad de medias: evalúa diferencias en las distribuciones y requiere cuidado en su interpretación.
+
+### C. Incorporar el tamaño del efecto
+
+Un valor p pequeño no significa que la diferencia sea importante desde el punto de vista energético.
+
+El tamaño del efecto puede ayudar a comunicar la magnitud de la diferencia.
+
+Y una precisión metodológica: las centrales del dataset no necesariamente constituyen observaciones independientes en sentido estadístico, porque pueden compartir país, tecnología, propietario y condiciones operativas.
+
+Por tanto, la prueba t debe presentarse como una comparación descriptiva-inferencial exploratoria, no como evidencia causal.
+
+# 6. Buenas prácticas de Streamlit que puedes incorporar
+
+Esta es mi lista priorizada.
+
+| Buena práctica | Estado actual | Recomendación |
+| --- | --- | --- |
+| `st.set_page_config()` | Correcto | Mantener |
+| `@st.cache_data` | Correcto | Mantener |
+| Validación de columnas | Correcto | Añadir validaciones de calidad |
+| Separación por pestañas | Correcto | Mantener |
+| `st.session_state` | No utilizado | Incorporar si necesitas persistencia o controles coordinados |
+| `st.form()` | No utilizado | Considerar si agregas muchos filtros |
+| `st.fragment()` | No utilizado | Considerar para aislar actualizaciones costosas |
+| `st.plotly_chart()` | Correcto | Mejorar interacción y selección |
+| `st.download_button()` | Correcto | Añadir límites o advertencias si el volumen es grande |
+| Manejo de errores | Parcial | Diferenciar errores de datos y de archivos |
+
+### 6.1. Utilizar `st.form()` para agrupar filtros
+
+Si incorporas país, combustible, capacidad y generación, puede resultar molesto que cada cambio provoque una actualización completa de la aplicación.
+
+Puedes agrupar los controles:
+
+python
+
+```python
+with st.sidebar:
+    with st.form("filtros_energia"):
+
+        pais = st.selectbox(
+            "País",
+            ["Todos"] + paises
+        )
+
+        combustible = st.selectbox(
+            "Fuente energética",
+            ["Todas"] + combustibles
+        )
+
+        aplicar = st.form_submit_button(
+            "Aplicar filtros"
+        )
+```
+
+Esto permite que el usuario seleccione varios criterios y aplique los cambios de una sola vez.
+
+### 6.2. Mejorar la descarga de datos
+
+Tu descarga está bien implementada.
+
+Sin embargo, recomiendo utilizar `@st.cache_data` para preparar el archivo descargable cuando el conjunto sea grande, evitando generar repetidamente el CSV.
+
+También puedes incorporar información de contexto, como la fecha de descarga y los filtros aplicados, en un archivo de metadatos o en la descripción de la descarga.
+
+### 6.3. Usar `st.container()` para estructurar visualmente
+
+Podrías organizar los indicadores principales así:
+
+python
+
+```python
+with st.container(border=True):
+
+    st.subheader("Indicadores principales")
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    with col1:
+        st.metric(
+            "Centrales registradas",
+            f"{cantidad:,}"
+        )
+```
+
+Esto mejora la separación visual entre las diferentes secciones.
+
+### 6.4. Evitar cálculos innecesarios en cada rerun
+
+Streamlit vuelve a ejecutar el script cuando cambia un widget.
+
+Aunque tienes caché para la lectura de datos, los cálculos posteriores vuelven a ejecutarse.
+
+Puedes utilizar:
+
+- `@st.cache_data` para funciones de transformación y análisis.
+- `st.form()` para agrupar filtros.
+- `st.fragment()` para aislar componentes independientes, cuando la versión de Streamlit lo permita.
+
+No necesitas introducir todas estas herramientas indiscriminadamente. La prioridad es cachear operaciones realmente costosas.
+
+# 7. Propuesta de estructura final del dashboard
+
+Yo mantendría las cuatro pestañas, pero ajustaría sus nombres y objetivos.
+
+## ⚡ Panorama energético mundial
+
+Propuesta de arquitectura de información
+
+1. Explorar
+
+Consultar centrales, países, combustibles y registros.
+
+2. Analizar
+
+Distribución de capacidad y generación estimada.
+
+3. Comparar
+
+Diferencias entre tecnologías y validación estadística.
+
+4. Concluir
+
+Hallazgos principales, interpretación y recomendaciones.
+
+También reorganizaría el contenido de esta manera:
+
+| Sección | Contenido recomendado |
+| --- | --- |
+| Encabezado | Objetivo, fuente de datos y cobertura |
+| Indicadores | Número de centrales, países, capacidad y generación |
+| Explorar | Tabla y descarga |
+| Analizar | Distribución, fuentes y relación capacidad-generación |
+| Comparar | Carbón vs. gas, medias, intervalos de confianza y valor p |
+| Concluir | Tres hallazgos principales y recomendaciones |
+
+Un aspecto que añadiría es un indicador de calidad de los datos: porcentaje de registros sin capacidad, sin generación estimada y sin país.
+
+Esto ayuda a que la audiencia conozca las limitaciones de la información antes de interpretar los gráficos.
+
+# 8. Las cinco correcciones que priorizaría
+
+No haría todos los cambios simultáneamente. Seguiría este orden:
+
+Prioridad de implementación
+
+Alta
+
+1. Corregir la dependencia de variables estadísticas entre pestañas.
+   Calcular previamente medias, diferencias y resultados globales.
+2. Corregir la interpretación de la diferencia entre carbón y gas.
+   La conclusión debe adaptarse al signo de la diferencia.
+3. Hacer explícito el alcance de los filtros.
+   Diferenciar resultados filtrados y resultados globales.
+4. Mejorar el gráfico de dispersión y el histograma.
+   Resolver la superposición de puntos y la asimetría de las distribuciones.
+5. Incorporar el intervalo de confianza y el tamaño del efecto.
+   Mejorar la interpretación estadística para evitar conclusiones basadas exclusivamente en el valor p.
+
+## 9. Mi conclusión profesional
+
+Tu dashboard tiene una base sólida y una narrativa bien encaminada. No lo considero un código desordenado ni una aplicación que necesite una reestructuración completa.
+
+Lo que tienes es un dashboard funcional con una orientación analítica que todavía puede evolucionar hacia una herramienta de análisis y comunicación de resultados.
+
+La principal oportunidad no está en añadir más gráficos, sino en conseguir que cada gráfico responda una pregunta concreta, que todos los resultados tengan un alcance claramente identificado y que las conclusiones sean estadísticamente defendibles.
+
+Mi recomendación: antes de agregar nuevas funcionalidades, corregiría la consistencia de los cálculos globales y filtrados, y después mejoraría los gráficos y los indicadores estadísticos.
+
+El siguiente paso que más valor aportaría sería una refactorización integral del código, conservando tus cuatro pestañas y tu narrativa, pero incorporando las optimizaciones, las mejoras de UX y las correcciones estadísticas descritas.
